@@ -156,7 +156,7 @@ ai-doc-intelligence/
 
 ---
 
-## Author
+## Author 
 
 **David Orji** — Full-stack & AI Engineer
 
