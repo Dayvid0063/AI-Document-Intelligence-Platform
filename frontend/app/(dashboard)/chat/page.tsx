@@ -7,6 +7,89 @@ import { useDocumentStore } from "@/lib/stores/useDocumentStore";
 import { ChatMessage } from "@/types/chat";
 import { Send, Sparkles, FileText, Loader2, MessageSquare, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+/**
+ * How assistant replies are rendered.
+ *
+ * Answers come back from DeepSeek as markdown, so "**bold**" needs rendering
+ * rather than printing literally. Defined once at module scope so the object
+ * identity is stable across renders.
+ *
+ * Raw HTML is deliberately NOT enabled (no rehype-raw): answers are generated
+ * from user-uploaded document text, so a crafted document could otherwise get
+ * markup into the page. react-markdown also blocks javascript: URLs by default.
+ */
+/**
+ * react-markdown passes an internal `node` prop to every custom component.
+ * Forwarding it to a DOM element makes React warn about an unknown prop, so
+ * strip it here -- avoids destructuring it into an unused variable at each
+ * of the handlers below.
+ */
+const omitNode = <P extends { node?: unknown }>(props: P): Omit<P, "node"> => {
+  const rest = { ...props };
+  delete rest.node;
+  return rest;
+};
+
+const markdownComponents: Components = {
+  p: (props) => <p className="mb-2 last:mb-0" {...omitNode(props)} />,
+  strong: (props) => <strong style={{ fontWeight: 600 }} {...omitNode(props)} />,
+  em: (props) => <em style={{ fontStyle: "italic" }} {...omitNode(props)} />,
+  ul: (props) => <ul className="list-disc pl-4 mb-2 space-y-0.5" {...omitNode(props)} />,
+  ol: (props) => <ol className="list-decimal pl-4 mb-2 space-y-0.5" {...omitNode(props)} />,
+  li: (props) => <li className="leading-relaxed" {...omitNode(props)} />,
+  h1: (props) => <h1 className="text-sm font-semibold mb-1.5 mt-2 first:mt-0" {...omitNode(props)} />,
+  h2: (props) => <h2 className="text-sm font-semibold mb-1.5 mt-2 first:mt-0" {...omitNode(props)} />,
+  h3: (props) => <h3 className="text-xs font-semibold mb-1 mt-2 first:mt-0" {...omitNode(props)} />,
+  a: (props) => (
+    <a
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline underline-offset-2"
+      style={{ color: "var(--primary)" }}
+      {...omitNode(props)}
+    />
+  ),
+  code: (props) => (
+    <code
+      className="px-1 py-0.5 rounded text-xs font-mono"
+      style={{ background: "var(--surface)" }}
+      {...omitNode(props)}
+    />
+  ),
+  pre: (props) => (
+    <pre
+      className="rounded-lg p-2.5 mb-2 overflow-x-auto text-xs"
+      style={{ background: "var(--surface)" }}
+      {...omitNode(props)}
+    />
+  ),
+  blockquote: (props) => (
+    <blockquote
+      className="pl-3 mb-2 italic"
+      style={{ borderLeft: "2px solid var(--border-strong)", color: "var(--foreground-muted)" }}
+      {...omitNode(props)}
+    />
+  ),
+  hr: (props) => <hr className="my-2" style={{ borderColor: "var(--border)" }} {...omitNode(props)} />,
+  table: (props) => (
+    <div className="overflow-x-auto mb-2">
+      <table className="text-xs border-collapse" {...omitNode(props)} />
+    </div>
+  ),
+  th: (props) => (
+    <th
+      className="px-2 py-1 text-left font-semibold"
+      style={{ border: "1px solid var(--border)", background: "var(--surface)" }}
+      {...omitNode(props)}
+    />
+  ),
+  td: (props) => (
+    <td className="px-2 py-1" style={{ border: "1px solid var(--border)" }} {...omitNode(props)} />
+  ),
+};
 
 function MessageBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === "user";
@@ -25,7 +108,13 @@ function MessageBubble({ message }: { message: ChatMessage }) {
             : { background: "var(--surface-elevated)", color: "var(--foreground)", borderBottomLeftRadius: "4px" }
           }
         >
-          {message.content}
+          {isUser ? (
+            message.content
+          ) : (
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+              {message.content}
+            </ReactMarkdown>
+          )}
         </div>
         {message.sources && message.sources.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-1">

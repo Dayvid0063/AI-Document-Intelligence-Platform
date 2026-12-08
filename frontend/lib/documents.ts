@@ -66,20 +66,30 @@ export const documentService = {
   },
 };
 
+/**
+ * Download an export as a file.
+ *
+ * Goes through the shared `api` instance so the JWT comes from the request
+ * interceptor -- the single place that knows where the token is stored, and
+ * the same path every other authenticated call uses. A previous version read
+ * localStorage("access_token") directly: a key nothing ever writes, since
+ * zustand persists auth under "docintel-auth". Every bulk export therefore
+ * sent `Bearer null`, got a 401, and failed silently in the caller's catch.
+ */
 async function downloadExport(url: string, defaultFilename: string): Promise<void> {
-  const token = localStorage.getItem("access_token");
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  const { data, headers } = await api.get<Blob>(url, { responseType: "blob" });
 
-  const res = await fetch(`${baseUrl}${url}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  // Backend sets a timestamped filename in Content-Disposition; prefer it.
+  const disposition = headers["content-disposition"] as string | undefined;
+  const match = disposition?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  const filename = match?.[1] ? decodeURIComponent(match[1].trim()) : defaultFilename;
 
-  if (!res.ok) throw new Error("Export failed");
-
-  const blob = await res.blob();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = defaultFilename;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  const href = URL.createObjectURL(data);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(href);
 }

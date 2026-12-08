@@ -68,7 +68,7 @@ Upload any PDF, image or scanned document and the platform automatically:
 | Frontend | Next.js 16, TypeScript, Tailwind CSS v4, shadcn/ui (Nova/Radix) |
 | State management | Zustand with persistence |
 | Backend | FastAPI, Python 3.12 |
-| Background jobs | Celery 5.4, Redis 7 |
+| Background jobs | Celery 5.4.0 (kombu 5.6.2 pinned), Redis 7 |
 | Database | PostgreSQL 16 with pgvector extension |
 | ORM & Migrations | SQLAlchemy 2, Alembic |
 | OCR | pypdf, Tesseract, pdf2image |
@@ -96,7 +96,8 @@ ai-doc-intelligence/
 │   │   ├── tasks/              # Celery background tasks
 │   │   ├── worker.py           # Celery app instance
 │   │   └── alembic/            # Database migration history
-│   └── requirements.txt
+│   ├── requirements.in     # direct dependencies (edit this)
+│   └── requirements.txt    # generated lock (all 91 pinned)
 └── frontend/                   # Next.js application
     ├── app/
     │   ├── (auth)/             # login, register

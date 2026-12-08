@@ -1,41 +1,116 @@
-fastapi==0.111.0
-uvicorn[standard]==0.30.1
+# ============================================================
+# GENERATED LOCK FILE -- DO NOT EDIT BY HAND
+# ============================================================
+#
+# Source of truth is requirements.in. This file is the fully
+# resolved dependency tree, transitive packages included, and is
+# what Railway and local installs actually install.
+#
+# Why this exists: requirements.in pins ~28 direct dependencies,
+# but they pull in ~62 more that pip re-resolved on every build.
+# An unpinned kombu once resolved to a release requiring redis-py
+# >= 6.1.0 and took down the worker and uploads in production with
+# no code change. Pinning everything removes that class of failure.
+#
+# Regenerate with the documented Docker command in backend/README.md
+# ("Dependency management"). It resolves on linux/py3.12 because that
+# is what Railway runs -- do NOT pip freeze a Windows venv, which
+# would leak eventlet/colorama and miss uvloop.
+#
+# Packages marked "direct" are declared in requirements.in;
+# everything else is transitive.
+#
+# Resolved: 2026-12-08  |  python 3.12 / linux
+# ============================================================
 
-# Database
-sqlalchemy==2.0.30
-psycopg[binary]==3.2.10
-alembic==1.13.1
-pgvector==0.3.2
-
-# Settings & env
-pydantic==2.9.2
-pydantic-settings==2.5.2
-python-dotenv==1.0.1
-
-# Auth & security
-python-jose[cryptography]==3.3.0
-passlib[bcrypt]==1.7.4
-bcrypt==4.0.1
-python-multipart==0.0.9
-
-# OCR & document processing
-pypdf==4.2.0
-pytesseract==0.3.13
-Pillow==10.4.0
-pdf2image==1.17.0
-
-# AI
-openai==1.57.0
-
-# Cloud storage (R2 via S3-compatible API)
-boto3==1.34.100
-
-# Export
-openpyxl==3.1.2
-
-# Redis & background tasks
-redis==5.0.4
-celery==5.4.0
-
-slowapi==0.1.9
-limits==3.7.0
+alembic==1.13.1  # direct
+amqp==5.3.1  # direct
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+bcrypt==4.0.1  # direct
+billiard==4.2.4  # direct
+boto3==1.34.100  # direct
+botocore==1.34.162
+celery==5.4.0  # direct
+certifi==2026.11.20
+cffi==2.1.1
+click==8.5.1
+click-didyoumean==0.3.1
+click-plugins==1.1.1.2
+click-repl==0.4.1
+cryptography==51.0.1
+Deprecated==3.0.1
+distro==1.9.0
+dnspython==2.9.2
+ecdsa==0.19.2
+email-validator==2.4.0
+et_xmlfile==2.0.0
+fastapi==0.111.0  # direct
+fastapi-cli==0.0.34
+greenlet==3.5.6
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.9.0
+httpx==0.29.0
+idna==3.21
+importlib_resources==7.1.0
+Jinja2==3.1.6
+jiter==0.19.0
+jmespath==1.1.0
+kombu==5.6.2  # direct
+limits==3.7.0  # direct
+Mako==1.4.3
+markdown-it-py==4.3.0
+MarkupSafe==3.0.4
+mdurl==0.1.2
+numpy==2.5.5
+openai==1.57.0  # direct
+openpyxl==3.1.2  # direct
+orjson==3.13.0
+packaging==23.2
+passlib==1.7.4  # direct
+pdf2image==1.17.0  # direct
+pgvector==0.3.2  # direct
+pillow==10.4.0  # direct
+prompt_toolkit==3.0.53
+psycopg==3.2.10  # direct
+psycopg-binary==3.2.10
+pyasn1==0.6.5
+pycparser==3.12
+pydantic==2.9.2  # direct
+pydantic-settings==2.5.2  # direct
+pydantic_core==2.23.4
+Pygments==2.21.0
+pypdf==4.2.0  # direct
+pytesseract==0.3.13  # direct
+python-dateutil==2.9.0.post0
+python-dotenv==1.0.1  # direct
+python-jose==3.3.0  # direct
+python-multipart==0.0.9  # direct
+PyYAML==6.0.4
+redis==5.0.4  # direct
+rich==15.0.0
+rich-toolkit==0.20.6
+rsa==4.9.1
+s3transfer==0.10.4
+shellingham==1.5.4
+six==1.17.0
+slowapi==0.1.9  # direct
+sniffio==1.3.1
+SQLAlchemy==2.0.30  # direct
+starlette==0.37.2
+tqdm==4.70.1
+typer==0.29.3
+typing_extensions==4.16.0
+tzdata==2026.6
+ujson==6.1.0
+urllib3==2.8.0
+uvicorn==0.30.1  # direct
+uvloop==0.23.0 ; sys_platform != "win32" and sys_platform != "cygwin" and platform_python_implementation != "PyPy"
+vine==5.1.0  # direct
+watchfiles==1.3.0
+wcwidth==0.9.6
+websockets==17.4
+wrapt==2.5.2
+colorama==0.4.6 ; platform_system == "Windows"

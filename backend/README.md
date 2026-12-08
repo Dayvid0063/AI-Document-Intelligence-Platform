@@ -46,6 +46,8 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
+`requirements.txt` is a generated lock file — every dependency pinned, transitive ones included. Edit `requirements.in` instead and regenerate. See [Dependency management](#dependency-management).
+
 ### 4. Configure environment variables
 
 ```bash
@@ -107,8 +109,18 @@ celery -A app.worker.celery_app worker --loglevel=info --concurrency=2
 
 On Windows, install eventlet first:
 ```bash
-pip install eventlet
+pip install "eventlet>=0.41.4"
 ```
+
+Eventlet is a Windows-only development dependency, deliberately absent from `requirements.in` and the lock — Railway runs the prefork pool and never needs it.
+
+The `>=0.41.4` floor matters. Earlier releases cap `greenlet<3.4`, while the lock resolves `greenlet 3.5.6` (pulled in by SQLAlchemy), so `pip check` reports a conflict:
+
+```
+eventlet 0.41.1 has requirement greenlet<3.4, but you have greenlet 3.5.6
+```
+
+Eventlet 0.41.4 relaxed that to `greenlet>=1.0`. Upgrade eventlet rather than downgrading greenlet — pinning greenlet back would make your venv diverge from what Railway installs, which is the exact problem the lock exists to prevent.
 
 ---
 
@@ -198,6 +210,90 @@ Manual fallback endpoints (`/process`, `/analyze`, `/embed`) are available if th
 
 ---
 
+## Background task stack
+
+These versions are pinned together in `requirements.in` and verified as a set — worker boot, task publish, and a full OCR → AI analysis → embedding → `completed` run:
+
+| Package | Version | Why pinned |
+|---------|---------|-----------|
+| `celery` | 5.4.0 | Task queue |
+| `kombu` | 5.6.2 | Messaging layer. **Must stay pinned** — newer releases require redis-py >= 6.1.0 at runtime |
+| `redis` | 5.0.4 | redis-py client, used as broker and result backend |
+| `billiard` | 4.2.4 | Celery's process pool |
+| `amqp` | 5.3.1 | kombu transport dependency |
+| `vine` | 5.1.0 | Celery promise library |
+
+`kombu`, `billiard`, `amqp` and `vine` are transitive dependencies of Celery — they are named explicitly in `requirements.in` because Celery's own constraints are loose enough that an unpinned build can resolve an incompatible combination. See **Common issues → Celery `VersionMismatch` on boot**.
+
+Do not bump `kombu` without also moving `redis` to >= 6.1.0, and note that Celery 5.4.0's metadata declares `redis<6.0.0` — so a kombu upgrade means upgrading Celery too, as one coordinated change.
+
+---
+
+## Dependency management
+
+Two files, two jobs:
+
+| File | Role | Edit it? |
+|------|------|----------|
+| `requirements.in` | Direct dependencies — 28 packages, grouped and commented | **Yes** |
+| `requirements.txt` | Generated lock — all 91 packages, fully pinned | **No** |
+
+`requirements.txt` stays the install target, so Railway's build is unchanged — it finds and installs that file exactly as before.
+
+### Why a lock file
+
+`requirements.in` pins 28 direct dependencies. Those pull in **62 more** that pip re-resolved on every build. In practice that meant 39 packages differed between a local Windows venv and a Railway build of the same commit.
+
+That is not hypothetical: an unpinned `kombu` resolved to a release requiring redis-py >= 6.1.0, which crash-looped the worker and broke uploads in production — triggered by a redeploy, with no code change. See **Common issues → Celery `VersionMismatch` on boot**.
+
+### Regenerating the lock
+
+After editing `requirements.in`, regenerate. Resolution runs in a Linux container because that is what Railway runs:
+
+```bash
+cd backend
+
+# 1. Resolve against linux / python 3.12
+cat requirements.in | docker run --rm -i python:3.12-slim sh -c \
+  "cat > /tmp/r.in && pip install -q --dry-run --report /tmp/r.json -r /tmp/r.in \
+   >/dev/null 2>&1; cat /tmp/r.json" > resolve.json
+
+# 2. Rebuild requirements.txt from resolve.json, keeping the header,
+#    one `name==version` per line sorted case-insensitively, plus the
+#    two platform markers below.
+
+# 3. Verify it installs cleanly on the target platform
+cat requirements.txt | docker run --rm -i python:3.12-slim sh -c \
+  "cat > /tmp/req.txt && pip install -q -r /tmp/req.txt && pip check"
+
+# 4. Sync your own venv
+pip install -r requirements.txt
+
+rm resolve.json
+```
+
+> **Never `pip freeze` a Windows venv into this file.** It would leak `eventlet`, `greenlet` and `colorama` into the Linux build, omit `uvloop` entirely, and pin Windows-resolved versions of packages that ship different wheels per platform.
+
+### Platform markers
+
+Two packages are platform-conditional and carry markers in the lock:
+
+| Package | Marker | Why |
+|---------|--------|-----|
+| `uvloop` | `sys_platform != "win32"` (plus cygwin/PyPy exclusions) | Pulled by `uvicorn[standard]`; has no Windows wheels |
+| `colorama` | `platform_system == "Windows"` | Pulled by `click`; Windows only |
+
+This keeps one lock file working on both Railway and a Windows dev box. `eventlet` is deliberately **not** in either file — it is a Windows-only dev dependency for the Celery pool, installed separately (see step 9 of Local setup).
+
+### Upgrading a package
+
+1. Change the pin in `requirements.in` (or add the package).
+2. Regenerate the lock as above.
+3. Review the diff on `requirements.txt` — transitive packages move too, and that is where surprises live.
+4. Run the worker and push one document through the pipeline before deploying.
+
+---
+
 ## Rate limits
 
 | Endpoint | Limit |
@@ -282,14 +378,27 @@ RAILPACK_PYTHON_VERSION=3.12
 
 ## Common issues
 
-**psycopg2 wheel error** — Use `psycopg[binary]` (psycopg3). Already in `requirements.txt`.
+**psycopg2 wheel error** — Use `psycopg[binary]` (psycopg3). Already in `requirements.in`.
 
-**bcrypt/passlib incompatibility** — Pin `bcrypt==4.0.1`. Already in `requirements.txt`.
+**bcrypt/passlib incompatibility** — Pin `bcrypt==4.0.1`. Already in `requirements.in`.
 
 **Alembic pgvector migration error** — Autogenerated migrations reference `pgvector` without importing it. Fix by adding `from pgvector.sqlalchemy import Vector` and replacing the column definition with `Vector(1536)`.
 
 **Railway DATABASE_URL scheme** — Railway injects `postgresql://` but psycopg3 needs `postgresql+psycopg://`. Auto-conversion is handled in `database.py` and `alembic/env.py`.
 
 **Celery SIGKILL on Railway** — OOM on very large scanned PDFs. Set `--concurrency=1` on the worker service and test with smaller files first.
+
+**Celery `VersionMismatch` on boot** — The worker prints its banner, registers the task, then dies immediately with:
+
+```
+CRITICAL/MainProcess Unrecoverable error: VersionMismatch(
+  'Redis transport requires redis-py versions 6.1.0 or later. You have 5.0.4')
+```
+
+Celery constrains kombu only to `>=5.3.4,<6.0`, so a build with kombu unpinned resolves whatever release is newest that day. Newer kombu versions enforce redis-py `>=6.1.0` through a runtime check in `kombu/transport/redis.py`, while their package metadata still advertises `redis>=4.5.2` — so pip reports no conflict and the failure only appears when a broker channel opens.
+
+This is **not** limited to the worker. `POST /documents/upload` calls `.delay()`, which opens a channel through the same path, so the API returns 500 on upload too.
+
+It also strikes without any code change: Railway resolves dependencies fresh on every build, so a redeploy alone can pull in the newer kombu. Fixed by pinning the full Celery stack (kombu, billiard, amqp, vine) in `requirements.in`, and by locking every transitive dependency in `requirements.txt` — see **Dependency management**.
 
 **Tesseract not found** — Confirm Tesseract is installed and on PATH. On Windows the default path is `C:\Program Files\Tesseract-OCR\tesseract.exe`.
